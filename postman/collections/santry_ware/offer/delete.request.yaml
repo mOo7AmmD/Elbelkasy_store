@@ -1,0 +1,6 @@
+$kind: http-request
+url: "{{url}}/api/offer/1"
+method: DELETE
+headers:
+  Authorization: bearer {{token}}
+order: 4000

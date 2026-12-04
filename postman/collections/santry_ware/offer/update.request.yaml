@@ -1,0 +1,41 @@
+$kind: http-request
+url: "{{url}}/api/offer/1"
+method: POST
+headers:
+  Authorization: bearer {{token}}
+body:
+  type: formdata
+  content:
+    - type: text
+      key: title
+      value: عرض 20% علي اي فاتوره
+      description: ""
+      disabled: false
+    - type: text
+      key: price
+      value: "100"
+      description: ""
+      disabled: false
+    - type: text
+      key: old_price
+      value: "5050"
+      description: ""
+      disabled: false
+    - type: text
+      key: description
+      value: "اهلا اهلا اهلا اهلا اهال "
+      description: ""
+      disabled: false
+    - type: text
+      key: _method
+      value: PUT
+      description: ""
+      disabled: false
+    - type: file
+      key: images[]
+      src:
+        - /D:/photo_2026-07-21_11-26-59.jpg
+        - /D:/photo_2026-07-21_11-26-59.jpg
+      description: ""
+      disabled: false
+order: 3000

@@ -1,0 +1,8 @@
+name: santry_ware
+values:
+  - key: token
+    value: ''
+  - key: base_url
+    value: ''
+    disabled: true
+color: 0

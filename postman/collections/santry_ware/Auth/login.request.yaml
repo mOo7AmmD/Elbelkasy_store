@@ -1,0 +1,21 @@
+$kind: http-request
+url: "{{url}}/api/login"
+method: POST
+body:
+  type: json
+  content: "{\r
+
+    \    \"email\":\"mo1@gmail.com\",\r
+
+    \    \"password\":\"123456\"\r
+
+    }"
+scripts:
+  - type: afterResponse
+    code: "const response = pm.response.json();\r
+
+      \r
+
+      pm.environment.set(\"token\", response.access_token);"
+    language: text/javascript
+order: 1000
