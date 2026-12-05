@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Validator;
 class SupportCommentController extends Controller
 {
     use apiResponse;
+    
     public function store(Request $request){
 
     }

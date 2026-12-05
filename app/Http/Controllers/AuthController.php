@@ -3,13 +3,13 @@
 namespace App\Http\Controllers;
 
 use App\apiResponse;
+use App\Http\Requests\LoginRequest;
+use App\Http\Requests\RegisterRequest;
 use App\Http\Resources\UserResource;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Validator;
 
 class AuthController extends Controller
 {
@@ -18,79 +18,36 @@ class AuthController extends Controller
     /**
      * Login user and return JWT token.
      */
-public function login(): JsonResponse
-{
-    $validator = Validator::make(request()->all(), [
-        'email' => 'required|email',
-        'password' => 'required|string',
-    ]);
+    public function login(LoginRequest $request): JsonResponse
+    {
+        $token = auth('api')->attempt($request->validated());
 
-    if ($validator->fails()) {
-        return response()->json([
-            'errors' => $validator->errors(),
-            'message' => 'Validation error',
-            'status'=>422
-        ], 422);
+        if (! $token) {
+            return $this->apiResponse(null, 'Email or password is incorrect', 401);
+        }
+
+        return $this->respondWithToken($token);
     }
 
-    $credentials = $validator->validated();
-
-    $user = User::where('email', $credentials['email'])->first();
-
-    if (!$user) {
-        return response()->json([
-            'message' => 'Email or password is incorrect',
-        ], 401);
-    }
-
-    if (!Hash::check($credentials['password'], $user->password)) {
-        return response()->json([
-            'message' => 'Email or password is incorrect',
-        ], 401);
-    }
-
-    $token = auth('api')->login($user);
-
-    return $this->respondWithToken($token);
-}
-       /**
+    /**
      * Register a new user.
      */
-  public function register(Request $request): JsonResponse
-{
-    $validator = Validator::make($request->all(), [
-        'name' => 'required|string|between:3,50',
+    public function register(RegisterRequest $request): JsonResponse
+    {
+        $validated = $request->validated();
 
-        'email' => [
-            'required',
-            'string',
-            'email',
-            'between:12,150',
-            'unique:users,email',
-        ],
+        $user = User::create([
+            'name'     => $validated['name'],
+            'email'    => $validated['email'],
+            'password' => Hash::make($validated['password']),
+            'phone'    => $validated['phone'] ?? null,
+        ]);
 
-        'password' => 'required|string|between:6,50',
+        $token = auth('api')->login($user);
 
-        'phone' => 'nullable|string|digits:11|unique:users,phone',
-    ]);
-
-    if ($validator->fails()) {
-        return $this->apiResponse($validator->errors(),'Validation error',422);
+        return $this->respondWithToken($token);
     }
 
-    $validated = $validator->validated();
-
-    $user = User::create([
-        'name' => $validated['name'],
-        'email' => $validated['email'],
-        'password' => Hash::make($validated['password']),
-        'phone' => $validated['phone'] ?? null,
-    ]);
-
-    $token = auth('api')->login($user);
-
-    return $this->respondWithToken($token);
-}
     /**
      * Get authenticated user.
      */
@@ -116,9 +73,7 @@ public function login(): JsonResponse
      */
     public function refresh(): JsonResponse
     {
-        return $this->respondWithToken(
-            auth('api')->refresh()
-        );
+        return $this->respondWithToken(auth('api')->refresh());
     }
 
     /**
@@ -128,8 +83,8 @@ public function login(): JsonResponse
     {
         return response()->json([
             'access_token' => $token,
-            'token_type' => 'bearer',
-            'expires_in' => auth('api')->factory()->getTTL() * 60,
+            'token_type'   => 'bearer',
+            'expires_in'   => auth('api')->factory()->getTTL() * 60,
         ]);
     }
 }

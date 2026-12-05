@@ -19,12 +19,13 @@ use Illuminate\Support\Facades\Storage;
 class CategoriesController extends Controller
 {
     use apiResponse;
+    private const CACHE_KEY="categori";
     /**
      * Display a listing of the resource.
      */
     public function index()
     {
-        $data=Cache::remember("categori",600,function(){
+        $data=Cache::remember(self::CACHE_KEY,600,function(){
             return Categories::all();
         });
         if($data->isEmpty()){

@@ -3,206 +3,153 @@
 namespace App\Http\Controllers;
 
 use App\apiResponse;
+use App\Http\Requests\StoreProductRequest;
+use App\Http\Requests\UpdateProductRequest;
 use App\Http\Resources\ProductResource;
 use App\Models\Product;
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Facades\Validator;
-use Illuminate\Support\Str;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Throwable;
 
 class ProductController extends Controller
 {
     use apiResponse;
+
+    private const CACHE_KEY = 'products';
+
     /**
-     * Display a listing of the resource.
+     * Display a listing of the products (cached for 10 minutes).
      */
     public function index()
     {
-        $products=Cache::remember("products", 600 ,
-        function(){
-            return Product::with("product_image")->get();
+        $products = Cache::remember(self::CACHE_KEY, 600, function () {
+            return Product::with('product_image')->get();
         });
 
-        if($products->isEmpty()){
-            return $this->apiResponse(null,"there is no products",404);
-        }
-        // return response()->json([
-        //     "data"=>ProductResource::collection($products),
-        //     "message"=>"products is here",
-        //     "status"=>200
-        // ],200);
         return $this->apiResponse(
             ProductResource::collection($products),
-            "products is here",
+            $products->isEmpty() ? 'there are no products' : 'products are here',
             200
         );
     }
 
     /**
-     * Store a newly created resource in storage.
+     * Store a newly created product with its images.
      */
-  public function store(Request $request)
-{
-    $validate = Validator::make($request->all(), [
-        'category_id' => 'required|exists:categories,id',
-        'name' => 'required|string|min:2',
-        'description' => 'nullable|string|min:5',
-        'price' => 'required|numeric|min:0',
-        'discount_price' => 'nullable|numeric|min:0',
-        'stock' => 'required|integer|min:0',
-        'images' => 'required|array',
-        'images.*' => 'image|mimes:jpg,jpeg,png|max:4048',
-    ]);
+    public function store(StoreProductRequest $request)
+    {
+        $data = $request->validated();
+        $images = $request->file('images', []);
+        unset($data['images']);
 
-    if ($validate->fails()) {
+        $data['slug'] = Str::slug($data['name']) . '-' . Str::random(5);
+        $data['sku']  = 'PROD-' . strtoupper(Str::random(8));
+
+        $storedPaths = [];
+
+        try {
+            $product = DB::transaction(function () use ($data, $images, &$storedPaths) {
+                $product = Product::create($data);
+
+                foreach ($images as $image) {
+                    $this->attachImage($product, $image, $storedPaths);
+                }
+
+                return $product;
+            });
+        } catch (Throwable $e) {
+            // Remove files that were already stored if the transaction failed.
+            Storage::disk('public')->delete($storedPaths);
+            throw $e;
+        }
+
+        Cache::forget(self::CACHE_KEY);
+
         return $this->apiResponse(
-            $validate->errors(),
-            'validation error',
-            422
+            new ProductResource($product->load('product_image')),
+            'Product created successfully',
+            201
         );
     }
 
-    $data = $validate->validated();
-    unset($data['images']);
-
-    $data['slug'] = Str::slug($data['name']) . '-' . Str::random(5);
-
-    $data['sku'] = 'PROD-' . strtoupper(Str::random(8));
-    $product = Product::create($data);
-
-    if($request->hasFile("images")){
-        foreach($request->file('images') as $image){
-            $hash = md5_file($image->getRealPath());
-
-            $path=$image->store('products','public');
-            $product->product_image()->create([
-                'name'=>$path,
-                'hash'=>$hash
-            ]);
-        }
-    }
-
-    return $this->apiResponse(
-        new ProductResource($product),
-        'Product created successfully',
-        201
-    );
-}
-
     /**
-     * Display the specified resource.
+     * Display the specified product by slug.
      */
     public function show(string $slug)
     {
-        // $product=Product::with("product_image")->find($id);
-        $product=Product::where("slug",$slug)->with("product_image")->first();
-        if(! $product){
-            return $this->apiResponse(
-                null,
-                "can't find product",
-                404
-                  );
+        $product = Product::where('slug', $slug)->with('product_image')->first();
+
+        if (! $product) {
+            return $this->apiResponse(null, "can't find product", 404);
         }
-        return response()->json([
-            "data"=>new ProductResource($product),
-            "message"=>"product is here",
-            200
-        ],200);
+
+        return $this->apiResponse(new ProductResource($product), 'product is here', 200);
     }
 
     /**
-     * Update the specified resource in storage.
+     * Update the specified product (and add new images if sent).
      */
- public function update(Request $request, string $slug)
-{
-    $product = Product::where("slug",$slug)->first();
+    public function update(UpdateProductRequest $request, string $slug)
+    {
+        $product = Product::where("slug", $slug)->first();
 
-    if (!$product) {
+        if (! $product) {
+            return $this->apiResponse(null, "Can't find product", 404);
+        }
 
-    return $this->apiResponse(
-            null,
-            "Can't find product",
-            404
-        );
-    }
+        $data = $request->validated();
+        $images = $request->file('images', []);
+        unset($data['images']);
 
-    $validate = Validator::make($request->all(), [
-        'category_id' => 'nullable|exists:categories,id',
-        'name' => 'nullable|string|min:2',
-        'description' => 'nullable|string|min:5',
-        'price' => 'nullable|numeric|min:0',
-        'discount_price' => 'nullable|numeric|min:0',
-        'stock' => 'nullable|integer|min:0',
-        'images' => 'nullable|array',
-        'images.*' => 'image|mimes:jpg,jpeg,png|max:4048',
-    ]);
+        $storedPaths = [];
 
-    if ($validate->fails()) {
+        try {
+            DB::transaction(function () use ($product, $data, $images, &$storedPaths) {
+                $product->update($data);
+
+                foreach ($images as $image) {
+                    $this->attachImage($product, $image, $storedPaths);
+                }
+            });
+        } catch (Throwable $e) {
+            Storage::disk('public')->delete($storedPaths);
+            throw $e;
+        }
+
+        Cache::forget(self::CACHE_KEY);
+
         return $this->apiResponse(
-            $validate->errors(),
-            'Validation error',
-            422
+            new ProductResource($product->load('product_image')),
+            'Product updated successfully',
+            200
         );
     }
 
-    $data = $validate->validated();
+    /**
+     * Store one image and link it to the product.
+     * Images that already exist for the product (same hash) are skipped.
+     */
+    private function attachImage(Product $product, UploadedFile $image, array &$storedPaths): void
+    {
+        $hash = md5_file($image->getRealPath());
 
-     $images = $data['images'] ?? [];
+        if ($product->product_image()->where('hash', $hash)->exists()) {
+            return;
+        }
 
-    unset($data['images']);
-    $product->update($data);
+        $path = $image->store('products', 'public');
+        $storedPaths[] = $path;
 
-    foreach ($images as $image) {
-
-    $hash = md5_file($image->getRealPath());
-
-    $exists = $product->product_image()
-        ->where('hash', $hash)
-        ->exists();
-
-    if ($exists) {
-        continue;
+        $product->product_image()->create([
+            'name' => $path,
+            'hash' => $hash,
+        ]);
     }
 
-    $path = $image->store('products', 'public');
-
-    $product->product_image()->create([
-        'name' => $path,
-        'hash' => $hash,
-    ]);
-    }
-    Cache::forget("products");
-   return $this->apiResponse(
-        new ProductResource($product),
-        'Product updated successfully',
-        201
-    );
-}
-
-/**
- * Remove the specified resource from storage.
-*/
-//     public function destroy(string $slug)
-// {
-//         $product=Product::where("slug",$slug)->first();
-//         if(!$product){
-//             return $this->apiResponse(
-//                 null,
-//                 "there is no product to delete",
-//                 404
-//             );
-//         }
-//          foreach ($product->product_image as $image) {
-//         Storage::disk('public')->delete($image->name);
-//     }
-//          $product->product_image()->delete();
-//         $prcces=$product->delete();
-//         return $this->apiResponse(
-//             null,
-//             "product deleted succes",
-//             200
-//         );
-// }
+    // Products are intentionally never deleted so order history stays intact,
+    // so there is no destroy() method and the route is excluded in routes/api.php.
 }

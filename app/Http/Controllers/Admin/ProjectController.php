@@ -17,12 +17,13 @@ use Illuminate\Validation\Rule;
 class ProjectController extends Controller
 {
     use apiResponse;
+    private const CACHE_KEY="project";
     /**
      * Display a listing of the resource.
      */
     public function index()
     {
-        $project=Cache::remember('project', 600, function () {
+        $project=Cache::remember(self::CACHE_KEY ,600, function () {
             return Project::with("images:id,imageable_type,imageable_id,path")->select([
             "id",
         'title',

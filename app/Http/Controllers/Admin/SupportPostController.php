@@ -16,12 +16,13 @@ use Illuminate\Support\Facades\Validator;
 class SupportPostController extends Controller
 {
     use apiResponse;
+    // private const CACHE_KEY="support";
 //    public function index()
 //     {
-//         $support=Cache::remember("support",600,function(){
+//         $support=Cache::remember(self::CACHE_KEY,600,function(){
 //             return SupportPost::with("images")->latest()->get();
 //         });
-//         if($support->isEmpty()){
+//         if($s upport->isEmpty()){
 //             return $this->apiresponse(
 //                 null,
 //                 "لا يوجد بيانات ",

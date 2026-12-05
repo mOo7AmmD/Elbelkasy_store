@@ -1,185 +1,124 @@
 # E-Commerce RESTful API
 
-A backend RESTful API for an E-Commerce application, developed using Laravel and MySQL. The project provides essential e-commerce functionality, including authentication, product management, shopping cart, order processing, address management, and technical support posts.
+A backend RESTful API for an e-commerce / sanitary-ware store, built with Laravel and MySQL. It provides authentication, product and category management, shopping cart, order processing, invoices (PDF), addresses, offers, projects and technical support posts.
 
 ## Features
 
 ### Authentication & Authorization
-- User authentication using JWT (JSON Web Tokens).
-- Secure API authentication.
+- JWT authentication (`tymon/jwt-auth`).
 - Protected routes for authenticated users.
+- Admin-only routes protected by a custom `admin` middleware.
+- Rate limiting on login and register.
 
 ### Categories & Products
-- Create, retrieve, update, and delete categories.
-- Product management and organization.
-- Product images management.
+- Full CRUD for categories.
+- Product management with auto-generated `slug` and `sku`.
+- Multiple product images, duplicate images are skipped using an image hash.
+- Product list cached for 10 minutes and cleared when products change.
+- Products are never deleted, so order history stays intact.
+- Search, price range, category filter and sorting for customers.
 
-### Image Management
-- Image upload and management.
-- Polymorphic relationships (One-to-Many) to associate images with different models.
+### Images
+- Image upload with validation (jpg, jpeg, png).
+- Polymorphic one-to-many relationship to attach images to different models (products, offers, projects, support posts).
 
-### Shopping Cart
-- Add products to the shopping cart.
-- Retrieve cart items.
-- Update product quantities.
-- Remove products from the cart.
+### Cart, Addresses & Orders
+- Add, update and remove cart items.
+- Manage shipping addresses.
+- Checkout creates an order from the cart; users can view and cancel orders; admins update order status.
+- Order and invoice logic lives in dedicated service classes.
 
-### Orders
-- Create and manage customer orders.
-- Store order details.
-- Associate orders with users.
+### Invoices
+- Create invoices manually or from an order.
+- Update invoice status.
+- View and download invoices as PDF (admin).
 
-### Addresses
-- Add and manage customer addresses.
-- Associate addresses with user accounts.
-
-### Technical Support
-- Create technical support posts.
-- Manage support requests.
-- Attach multiple images to support posts using polymorphic relationships.
-
-## Additional Features
-
-### Order Management
-- Create and manage customer orders.
-- Store order items and their details.
-- Handle order processing logic through dedicated service classes.
-
-### Invoice Management
-- Generate invoices for customer orders.
-- Manage invoice data.
-- Export and download invoices as PDF files from the Admin Dashboard.
-
-### Service Layer Architecture
-- Implemented dedicated Service Classes for order and invoice operations.
-- Separated business logic from controllers.
-- Improved code organization, maintainability, and reusability.
+### Offers, Projects & Support
+- Offers and projects managed by admins, offers visible to customers.
+- Support posts with multiple images and comments.
 
 ## Technical Highlights
+- JWT authentication
+- Eloquent relationships, including polymorphic relations
+- Eager loading to avoid N+1 queries
+- Laravel API Resources for structured responses
+- Form Request validation (auth and products) with a consistent JSON error format
+- Service layer for order and invoice business logic
+- Database transactions when saving products with images
+- Caching with Laravel Cache
+- PDF invoice generation
+- API tested with Postman
 
-- JWT Authentication.
-- Polymorphic Relationships for image management.
-- Laravel API Resources for structured API responses.
-- Form Request Validation.
-- Service Layer Pattern for order and invoice business logic.
-- PDF Invoice Generation and Export.
-- RESTful API design.
-- MySQL database management.
-- API testing using Postman.
+## Tech Stack
+PHP, Laravel, MySQL, JWT, Eloquent ORM, Postman
 
+## Main Database Tables
+`users`, `categories`, `products`, `images`, `cart_items`, `addresses`, `orders`, `order_items`, `invoices`, `invoice_items`, `offer`, `support_posts`, `support_comments`
 
-## Technologies Used
-
-- PHP
-- Laravel
-- MySQL
-- JWT Authentication
-- Eloquent ORM
-- RESTful API
-- Laravel API Resources
-- Form Request Validation
-- Polymorphic Relationships
-- Postman
-- laravel service
-- laravel middleware
-- laravel trait
-
-## Database Structure
-
-The project includes the following main tables:
-
-- `users`
-- `categories`
-- `products`
-- `images`
-- `orders`
-- `order_items`
-- `addresses`
-- `cart_items`
-- `support_posts`
-- `invoices `
-- `invoice_items`
-- `support_posts`
-- `support_comments`
-- `offer`
-
-
-## Installation & Setup
-
-### 1. Clone the Repository
+## Installation
 
 ```bash
-git clone YOUR_REPOSITORY_URL
-```
+git clone https://github.com/mOo7AmmD/Elbelkasy_store.git
+cd Elbelkasy_store
 
-### 2. Navigate to the Project Directory
-
-```bash
-cd YOUR_PROJECT_NAME
-```
-
-### 3. Install Dependencies
-
-```bash
 composer install
-```
-
-### 4. Configure Environment Variables
-
-Create your environment file:
-
-```bash
 cp .env.example .env
 ```
 
-Configure your database credentials in the `.env` file.
-
-### 5. Generate Application Key
+Set your database credentials in `.env`, then:
 
 ```bash
 php artisan key:generate
-```
-
-### 6. Generate JWT Secret
-
-```bash
 php artisan jwt:secret
-```
-
-### 7. Run Database Migrations
-
-```bash
-php artisan migrate
-```
-
-### 8. Start the Development Server
-
-```bash
+php artisan migrate --seed
+php artisan storage:link
 php artisan serve
 ```
 
-The API will be available at:
+The API is available at `http://127.0.0.1:8000/api`.
 
-```text
-http://127.0.0.1:8000/api
-```
+> - `migrate --seed` creates the tables and runs the database seeder, which creates the **admin account**.
+> - The `storage:link` step is required for uploaded images to be accessible.
 
-## API Testing
+### Admin account
 
-All API endpoints have been tested using Postman.
+The seeder in `database/seeders` creates the admin user used for the admin endpoints (products, categories, orders, invoices, offers, projects). Log in with it through `POST /api/login` to get the admin JWT. Change the default admin password before deploying to production.
 
-You can use Postman to test authentication, product management, categories, shopping cart, orders, addresses, and technical support endpoints.
+## API Documentation & Testing (Postman)
+
+A ready-to-use Postman collection is included in [`docs/postman`](docs/postman):
+
+- `santry_ware.postman_collection.json`
+- `santry_ware.postman_environment.json`
+
+1. Import both files into Postman and select the environment.
+2. Fill `admin_email` and `admin_password` with the admin account created by the seeder, and `user_email` / `user_password` with a normal user (create one with **Auth > register**).
+3. Run **Auth > login (user)** and **Auth > login (admin)**. The JWTs are saved automatically.
+4. Run any request. Folders marked *(admin)* use the admin token.
+
+Each request includes a description and basic tests (status codes).
+
+## Main Endpoints
+
+| Area | Examples |
+|------|----------|
+| Auth | `POST /api/register`, `POST /api/login`, `GET /api/me`, `POST /api/refresh`, `POST /api/logout` |
+| Products (admin) | `GET/POST /api/Product`, `GET/PUT /api/Product/{slug}` |
+| Categories (admin) | `/api/category` (CRUD) |
+| Browsing | `GET /api/UserCategory`, `GET /api/get_all_products`, `GET /api/show_one_product/{slug}` |
+| Cart | `/api/cart` (CRUD) |
+| Orders | `GET /api/order`, `POST /api/CheckOute`, `PATCH /api/cancele/{order_number}` |
+| Invoices (admin) | `/api/invoices`, `/api/invoices/{id}/pdf`, `/api/orders/{id}/invoice` |
 
 ## Security
-
-- JWT-based authentication.
-- Protected API routes.
-- Request validation.
-- Environment variables excluded from version control.
+- JWT-protected routes and an admin middleware.
+- Request validation on all write endpoints.
+- Rate limiting on authentication endpoints.
+- `.env` is excluded from version control.
 
 ## Author
 
-**Mohamed Hany**
+**Mohamed Abd Allah**
 
-- GitHub: [Your GitHub Profile](YOUR_GITHUB_PROFILE_URL)
-
+- GitHub: [mOo7AmmD](https://github.com/mOo7AmmD)
+- LinkedIn: [mohamed-abduallah-011a3a378](https://www.linkedin.com/in/mohamed-abduallah-011a3a378)
