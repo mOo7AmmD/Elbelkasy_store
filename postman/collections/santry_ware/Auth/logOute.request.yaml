@@ -1,6 +1,0 @@
-$kind: http-request
-url: "{{url}}/api/logout"
-method: POST
-headers:
-  Authorization: bearer{{token}}
-order: 4000

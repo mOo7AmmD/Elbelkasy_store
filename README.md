@@ -85,9 +85,7 @@ The API is available at `http://127.0.0.1:8000/api`.
 The seeder in `database/seeders` creates the admin user used for the admin endpoints (products, categories, orders, invoices, offers, projects). Log in with it through `POST /api/login` to get the admin JWT. Change the default admin password before deploying to production.
 
 ## API Documentation & Testing (Postman)
-
-A ready-to-use Postman collection is included in [`docs/postman`](docs/postman):
-
+A ready-to-use Postman collection is included in [`docs\posman`](docs\posman):
 - `santry_ware.postman_collection.json`
 - `santry_ware.postman_environment.json`
 
